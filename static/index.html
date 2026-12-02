@@ -1,974 +1,1105 @@
-<!DOCTYPE html>
-<html lang="en">
-
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>SixRay v3 — X-Ray Security Scanner</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link
-    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;600&display=swap"
-    rel="stylesheet" />
-  <script src="https://cdn.jsdelivr.net/npm/chart.js@4/dist/chart.umd.min.js"></script>
-  <style>
-    *,
-    *::before,
-    *::after {
-      box-sizing: border-box;
-      margin: 0;
-      padding: 0;
-    }
-
-    :root {
-      --bg: #f3f6fb;
-      --bg2: #ffffff;
-      --bg3: #eaf0fa;
-      --border: #c9d3e3;
-      --green: #1d4ed8;
-      /* primary blue (name kept so nothing else breaks) */
-      --green-dim: #e6eeff;
-      --blue: #1d4ed8;
-      --purple: #0a0a0a;
-      --text: #0a0a0a;
-      --muted: #55627a;
-      --red: #b91c1c;
-      --yellow: #1e3a8a;
-      --font: 'Inter', sans-serif;
-      --mono: 'JetBrains Mono', monospace;
-      --rad: 2px;
-      --rad-lg: 4px;
-    }
-
-    html {
-      scroll-behavior: smooth;
-    }
-
-    body {
-      font-family: var(--font);
-      background: var(--bg);
-      color: var(--text);
-      min-height: 100vh;
-      display: grid;
-      grid-template-rows: auto 1fr auto;
-    }
-
-    /* Header */
-    header {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 14px 32px;
-      background: #0a0a0a;
-      border-bottom: 3px solid var(--blue);
-      position: sticky;
-      top: 0;
-      z-index: 100;
-    }
-
-    .logo {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-weight: 800;
-      font-size: 1.2rem;
-      color: #fff;
-      letter-spacing: -.02em;
-    }
-
-    .logo svg {
-      color: #fff;
-    }
-
-    .badge {
-      font-size: .65rem;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: .1em;
-      background: var(--blue);
-      color: #fff;
-      padding: 3px 10px;
-      border-radius: var(--rad);
-    }
-
-    nav {
-      display: flex;
-      gap: 4px;
-    }
-
-    nav button {
-      background: none;
-      border: 1px solid transparent;
-      color: #aab4c8;
-      font: 600 .875rem var(--font);
-      padding: 8px 18px;
-      border-radius: var(--rad);
-      cursor: pointer;
-      transition: .15s;
-    }
-
-    nav button:hover {
-      color: #fff;
-      border-color: #3a3a3a;
-    }
-
-    nav button.active {
-      color: #fff;
-      background: var(--blue);
-    }
-
-    main {
-      padding: 32px;
-      max-width: 1280px;
-      margin: 0 auto;
-      width: 100%;
-    }
-
-    .tab-panel {
-      display: none;
-    }
-
-    .tab-panel.active {
-      display: block;
-    }
-
-    .detect-grid {
-      display: grid;
-      grid-template-columns: 380px 1fr;
-      gap: 24px;
-      align-items: start;
-    }
-
-    /* Upload */
-    .upload-zone {
-      background: var(--bg2);
-      border: 2px dashed var(--border);
-      border-radius: var(--rad-lg);
-      padding: 40px 24px;
-      text-align: center;
-      cursor: pointer;
-      transition: .2s;
-      position: relative;
-    }
-
-    .upload-zone:hover,
-    .upload-zone.dragover {
-      border-color: var(--blue);
-      background: var(--green-dim);
-    }
-
-    .upload-zone input[type=file] {
-      position: absolute;
-      inset: 0;
-      opacity: 0;
-      cursor: pointer;
-    }
-
-    .upload-icon {
-      margin-bottom: 12px;
-      color: var(--blue);
-      display: flex;
-      justify-content: center;
-    }
-
-    .upload-zone h3 {
-      font-size: 1rem;
-      font-weight: 700;
-      margin-bottom: 6px;
-    }
-
-    .upload-zone p {
-      font-size: .82rem;
-      color: var(--muted);
-    }
-
-    .preview-box {
-      margin-top: 16px;
-      display: none;
-    }
-
-    .preview-box.show {
-      display: block;
-    }
-
-    .preview-box img {
-      width: 100%;
-      border-radius: var(--rad);
-      border: 1px solid var(--border);
-      object-fit: contain;
-      max-height: 200px;
-      background: #000;
-    }
-
-    .btn-scan {
-      width: 100%;
-      margin-top: 16px;
-      padding: 14px;
-      background: var(--blue);
-      color: #fff;
-      border: 1px solid var(--blue);
-      border-radius: var(--rad);
-      font: 700 .95rem var(--font);
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 8px;
-      transition: .15s;
-    }
-
-    .btn-scan:hover:not(:disabled) {
-      background: #0a0a0a;
-      border-color: #0a0a0a;
-    }
-
-    .btn-scan:disabled {
-      opacity: .4;
-      cursor: not-allowed;
-    }
-
-    .btn-clear {
-      width: 100%;
-      margin-top: 10px;
-      padding: 10px;
-      background: #fff;
-      color: var(--text);
-      border: 1px solid var(--text);
-      border-radius: var(--rad);
-      font: 600 .875rem var(--font);
-      cursor: pointer;
-      transition: .15s;
-    }
-
-    .btn-clear:hover {
-      background: #0a0a0a;
-      color: #fff;
-    }
-
-    .conf-row {
-      margin-top: 16px;
-      background: var(--bg2);
-      border: 1px solid var(--border);
-      border-radius: var(--rad);
-      padding: 16px;
-    }
-
-    .conf-row label {
-      display: flex;
-      justify-content: space-between;
-      font-size: .82rem;
-      color: var(--muted);
-      margin-bottom: 8px;
-    }
-
-    .conf-row label span {
-      color: var(--blue);
-      font-weight: 700;
-      font-family: var(--mono);
-    }
-
-    input[type=range] {
-      width: 100%;
-      accent-color: var(--blue);
-      cursor: pointer;
-    }
-
-    /* Result */
-    .result-panel {
-      background: var(--bg2);
-      border: 1px solid var(--border);
-      border-radius: var(--rad-lg);
-      overflow: hidden;
-      min-height: 480px;
-      display: flex;
-      flex-direction: column;
-    }
-
-    .result-toolbar {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      padding: 12px 20px;
-      background: var(--bg3);
-      border-bottom: 1px solid var(--border);
-      flex-shrink: 0;
-    }
-
-    .result-toolbar h3 {
-      font-size: .9rem;
-      font-weight: 700;
-      color: var(--text);
-    }
-
-    .status-pill {
-      font-family: var(--mono);
-      font-size: .75rem;
-      padding: 4px 12px;
-      border-radius: var(--rad);
-      font-weight: 600;
-      border: 1px solid;
-    }
-
-    .status-pill.idle {
-      background: #fff;
-      color: var(--muted);
-      border-color: var(--border);
-    }
-
-    .status-pill.running {
-      background: #fff;
-      color: var(--blue);
-      border-color: var(--blue);
-    }
-
-    .status-pill.done {
-      background: var(--blue);
-      color: #fff;
-      border-color: var(--blue);
-    }
-
-    .status-pill.error {
-      background: #fff;
-      color: var(--red);
-      border-color: var(--red);
-    }
-
-    .result-image-area {
-      flex: 1;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 24px;
-      position: relative;
-      background: #0a0a0a;
-    }
-
-    .result-image-area img {
-      max-width: 100%;
-      max-height: 420px;
-      object-fit: contain;
-      border-radius: var(--rad);
-    }
-
-    .result-placeholder {
-      text-align: center;
-      color: #aab4c8;
-    }
-
-    .result-placeholder svg {
-      width: 64px;
-      height: 64px;
-      opacity: .5;
-      margin-bottom: 12px;
-    }
-
-    .result-placeholder p {
-      font-size: .9rem;
-    }
-
-    .spinner {
-      width: 48px;
-      height: 48px;
-      border: 3px solid #333;
-      border-top-color: #4f83ff;
-      border-radius: 50%;
-      animation: spin .8s linear infinite;
-    }
-
-    @keyframes spin {
-      to {
-        transform: rotate(360deg);
-      }
-    }
-
-    .detections-list {
-      border-top: 1px solid var(--border);
-      padding: 16px 20px;
-      flex-shrink: 0;
-    }
-
-    .detections-list h4 {
-      font-size: .8rem;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: .08em;
-      margin-bottom: 10px;
-    }
-
-    .det-items {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-    }
-
-    .det-chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 5px 12px;
-      border-radius: var(--rad);
-      font-size: .8rem;
-      font-weight: 700;
-      border: 1px solid;
-    }
-
-    .det-chip.gun {
-      background: #0a0a0a;
-      color: #fff;
-      border-color: #0a0a0a;
-    }
-
-    .det-chip.knife {
-      background: #1e3a8a;
-      color: #fff;
-      border-color: #1e3a8a;
-    }
-
-    .det-chip.pliers {
-      background: #1d4ed8;
-      color: #fff;
-      border-color: #1d4ed8;
-    }
-
-    .det-chip.scissors {
-      background: #e6eeff;
-      color: #1d4ed8;
-      border-color: #1d4ed8;
-    }
-
-    .det-chip.wrench {
-      background: #fff;
-      color: #0a0a0a;
-      border-color: #0a0a0a;
-    }
-
-    .det-conf {
-      opacity: .8;
-      font-family: var(--mono);
-      font-size: .72rem;
-    }
-
-    .no-detections {
-      font-size: .85rem;
-      color: var(--muted);
-      font-style: italic;
-    }
-
-    .btn-download {
-      display: inline-flex;
-      align-items: center;
-      gap: 6px;
-      padding: 7px 14px;
-      background: #fff;
-      border: 1px solid var(--text);
-      border-radius: var(--rad);
-      color: var(--text);
-      font-size: .8rem;
-      font-weight: 600;
-      cursor: pointer;
-      text-decoration: none;
-      transition: .15s;
-    }
-
-    .btn-download:hover {
-      background: var(--blue);
-      border-color: var(--blue);
-      color: #fff;
-    }
-
-    /* Metrics */
-    .metrics-top {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 16px;
-      margin-bottom: 24px;
-    }
-
-    .stat-card {
-      background: var(--bg2);
-      border: 1px solid var(--border);
-      border-top: 3px solid var(--text);
-      border-radius: var(--rad-lg);
-      padding: 24px;
-    }
-
-    .stat-card.highlight {
-      border-top-color: var(--blue);
-    }
-
-    .stat-card .label {
-      font-size: .78rem;
-      color: var(--muted);
-      text-transform: uppercase;
-      letter-spacing: .1em;
-      margin-bottom: 8px;
-    }
-
-    .stat-card .value {
-      font-size: 2rem;
-      font-weight: 800;
-      color: var(--blue);
-      letter-spacing: -.03em;
-    }
 
-    .stat-card .sub {
-      font-size: .78rem;
-      color: var(--muted);
-      margin-top: 4px;
-    }
-
-    .charts-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 24px;
-    }
-
-    .chart-card {
-      background: var(--bg2);
-      border: 1px solid var(--border);
-      border-radius: var(--rad-lg);
-      padding: 24px;
-    }
-
-    .chart-card h3 {
-      font-size: .92rem;
-      font-weight: 700;
-      margin-bottom: 20px;
-      color: var(--text);
-    }
-
-    .metrics-loading {
-      text-align: center;
-      padding: 80px;
-      color: var(--muted);
-    }
-
-    .metrics-loading .spinner {
-      border-color: var(--border);
-      border-top-color: var(--blue);
-    }
-
-    footer {
-      text-align: center;
-      padding: 20px;
-      border-top: 1px solid var(--border);
-      font-size: .8rem;
-      color: var(--muted);
-      background: #fff;
-    }
-
-    footer a {
-      color: var(--blue);
-      text-decoration: none;
-      font-weight: 600;
-    }
-
-    @media (max-width: 900px) {
-      .detect-grid {
-        grid-template-columns: 1fr;
-      }
-
-      .metrics-top {
-        grid-template-columns: repeat(2, 1fr);
-      }
-
-      .charts-grid {
-        grid-template-columns: 1fr;
-      }
-    }
-
-    @media (max-width: 600px) {
-      main {
-        padding: 16px;
-      }
-
-      header {
-        padding: 12px 16px;
-      }
-
-      .metrics-top {
-        grid-template-columns: 1fr 1fr;
-      }
-    }
-  </style>
-</head>
-
-<body>
-
-  <header>
-    <div class="logo">
-      <svg width="28" height="28" viewBox="0 0 32 32" fill="none" stroke="currentColor" stroke-width="2">
-        <rect x="2" y="2" width="28" height="28" rx="2" />
-        <path d="M8 16l5 6L24 10" stroke-linecap="square" stroke-linejoin="miter" />
-      </svg>
-      SECURE CAM
-      <span class="badge"></span>
+import streamlit as st
+import cv2
+import numpy as np
+import pandas as pd
+import hashlib
+
+from pathlib import Path
+from PIL import Image
+from ultralytics import YOLO
+
+
+# ============================================================
+# CONFIGURATION
+# ============================================================
+
+st.set_page_config(
+    page_title="SECURE CAM | SixRay",
+    page_icon="🛡️",
+    layout="wide",
+    initial_sidebar_state="collapsed"
+)
+
+PROJECT_DIR = Path(__file__).resolve().parent
+
+WEIGHTS = (
+    PROJECT_DIR / "runs" / "detect" /
+    "sixray_model" / "weights" / "best.pt"
+)
+
+RESULTS_CSV = (
+    PROJECT_DIR / "runs" / "detect" /
+    "sixray_model" / "results.csv"
+)
+
+DEFAULT_CONFIDENCE = 0.25
+
+
+# ============================================================
+# LIGHT UI THEME - BASED ON YOUR HTML DESIGN
+# ============================================================
+
+st.markdown("""
+<style>
+
+/* Global */
+:root {
+    --bg: #f3f6fb;
+    --white: #ffffff;
+    --bg-light: #eaf0fa;
+    --border: #c9d3e3;
+    --blue: #1d4ed8;
+    --text: #0a0a0a;
+    --muted: #55627a;
+}
+
+.stApp {
+    background: #f3f6fb;
+    color: #0a0a0a;
+    font-family: Inter, sans-serif;
+}
+
+.block-container {
+    max-width: 1400px;
+    padding-top: 1.2rem;
+    padding-bottom: 2rem;
+}
+
+/* Hide Streamlit default decoration */
+#MainMenu {
+    visibility: hidden;
+}
+
+footer {
+    visibility: hidden;
+}
+
+header[data-testid="stHeader"] {
+    background: transparent;
+}
+
+/* Header */
+.top-header {
+    background: #0a0a0a;
+    border-bottom: 3px solid #1d4ed8;
+    padding: 17px 25px;
+    margin-bottom: 28px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.brand {
+    color: #ffffff;
+    font-size: 23px;
+    font-weight: 800;
+    letter-spacing: 1px;
+}
+
+.brand-badge {
+    background: #1d4ed8;
+    color: white;
+    font-size: 10px;
+    padding: 5px 10px;
+    margin-left: 10px;
+    letter-spacing: 1px;
+}
+
+/* Headings */
+.section-heading {
+    color: #0a0a0a;
+    font-size: 21px;
+    font-weight: 750;
+    margin-bottom: 5px;
+}
+
+.section-description {
+    color: #55627a;
+    font-size: 13px;
+    margin-bottom: 20px;
+}
+
+h1, h2, h3 {
+    color: #0a0a0a !important;
+}
+
+/* Panels */
+.panel {
+    background: #ffffff;
+    border: 1px solid #c9d3e3;
+    padding: 20px;
+    margin-bottom: 18px;
+}
+
+.panel-heading {
+    font-size: 15px;
+    font-weight: 750;
+    margin-bottom: 14px;
+    color: #0a0a0a;
+}
+
+/* Upload area */
+div[data-testid="stFileUploader"] {
+    background: #ffffff;
+    border: 2px dashed #c9d3e3;
+    padding: 15px;
+}
+
+div[data-testid="stFileUploader"]:hover {
+    border-color: #1d4ed8;
+}
+
+/* Buttons */
+.stButton > button {
+    border-radius: 2px !important;
+    font-weight: 700 !important;
+    min-height: 43px;
+    transition: 0.2s;
+}
+
+.stButton > button[kind="primary"] {
+    background: #1d4ed8 !important;
+    border: 1px solid #1d4ed8 !important;
+    color: #ffffff !important;
+}
+
+.stButton > button[kind="primary"]:hover {
+    background: #0a0a0a !important;
+    border-color: #0a0a0a !important;
+}
+
+.stButton > button[kind="secondary"] {
+    background: #ffffff !important;
+    color: #0a0a0a !important;
+    border: 1px solid #0a0a0a !important;
+}
+
+/* Slider */
+.stSlider [data-baseweb="slider"] div {
+    background-color: #1d4ed8;
+}
+
+/* Metric cards */
+div[data-testid="stMetric"] {
+    background: #ffffff;
+    border: 1px solid #c9d3e3;
+    border-top: 3px solid #1d4ed8;
+    border-radius: 3px;
+    padding: 19px;
+}
+
+div[data-testid="stMetricLabel"] {
+    color: #55627a !important;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+div[data-testid="stMetricValue"] {
+    color: #1d4ed8 !important;
+    font-weight: 800;
+}
+
+/* Images */
+div[data-testid="stImage"] img {
+    border: 1px solid #c9d3e3;
+}
+
+/* Tables */
+div[data-testid="stDataFrame"] {
+    border: 1px solid #c9d3e3;
+}
+
+/* Tabs */
+button[data-baseweb="tab"] {
+    font-weight: 700;
+    color: #55627a;
+}
+
+button[data-baseweb="tab"][aria-selected="true"] {
+    color: #1d4ed8 !important;
+}
+
+div[data-baseweb="tab-highlight"] {
+    background-color: #1d4ed8 !important;
+}
+
+/* Status */
+.status {
+    display: inline-block;
+    padding: 6px 13px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    border: 1px solid;
+}
+
+.status-idle {
+    background: white;
+    color: #55627a;
+    border-color: #c9d3e3;
+}
+
+.status-running {
+    background: #e6eeff;
+    color: #1d4ed8;
+    border-color: #1d4ed8;
+}
+
+.status-done {
+    background: #1d4ed8;
+    color: white;
+    border-color: #1d4ed8;
+}
+
+.status-error {
+    background: white;
+    color: #b91c1c;
+    border-color: #b91c1c;
+}
+
+/* Detection chips */
+.det-chip {
+    display: inline-block;
+    padding: 7px 12px;
+    margin: 4px;
+    background: #e6eeff;
+    border: 1px solid #1d4ed8;
+    color: #1d4ed8;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.det-chip.gun {
+    background: #0a0a0a;
+    color: white;
+    border-color: #0a0a0a;
+}
+
+.det-chip.knife {
+    background: #1e3a8a;
+    color: white;
+    border-color: #1e3a8a;
+}
+
+.det-chip.pliers {
+    background: #1d4ed8;
+    color: white;
+}
+
+.det-chip.scissors {
+    background: #e6eeff;
+    color: #1d4ed8;
+}
+
+.det-chip.wrench {
+    background: white;
+    color: #0a0a0a;
+    border-color: #0a0a0a;
+}
+
+/* Footer */
+.footer {
+    text-align: center;
+    padding: 22px;
+    border-top: 1px solid #c9d3e3;
+    color: #55627a;
+    font-size: 12px;
+    margin-top: 35px;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
+    .block-container {
+        padding-left: 12px;
+        padding-right: 12px;
+    }
+
+    .brand {
+        font-size: 19px;
+    }
+
+    .panel {
+        padding: 13px;
+    }
+}
+
+</style>
+""", unsafe_allow_html=True)
+
+
+# ============================================================
+# MODEL LOADING
+# ============================================================
+
+@st.cache_resource
+def load_model(model_path):
+
+    if not Path(model_path).is_file():
+        raise FileNotFoundError(
+            f"Model weights not found: {model_path}"
+        )
+
+    return YOLO(model_path)
+
+
+# ============================================================
+# SESSION STATE
+# ============================================================
+
+if "detection_result" not in st.session_state:
+    st.session_state.detection_result = None
+
+if "uploaded_hash" not in st.session_state:
+    st.session_state.uploaded_hash = None
+
+
+# ============================================================
+# HEADER
+# ============================================================
+
+st.markdown("""
+<div class="top-header">
+    <div>
+        <span class="brand">🛡 SECURE CAM</span>
+        <span class="brand-badge">SIXRAY V3</span>
     </div>
-    <nav>
-      <button class="active" data-tab="detect" onclick="switchTab('detect',  this)">Detect</button>
-      <button data-tab="metrics" onclick="switchTab('metrics', this)">Metrics</button>
-    </nav>
-  </header>
+</div>
+""", unsafe_allow_html=True)
 
-  <main>
 
-    <div id="tab-detect" class="tab-panel active">
-      <div class="detect-grid">
+# ============================================================
+# NAVIGATION
+# ============================================================
 
-        <div>
-          <div class="upload-zone" id="upload-zone">
-            <input type="file" id="file-input" accept="image/*" />
-            <div class="upload-icon">
-              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"
-                stroke-linecap="square">
-                <path d="M12 16V4M7 9l5-5 5 5M4 20h16" />
-              </svg>
-            </div>
-            <h3>Drop an X-ray image here</h3>
-            <p>or click to browse<br />JPG, PNG, BMP, TIFF</p>
-          </div>
+detect_tab, metrics_tab, about_tab = st.tabs([
+    "DETECT",
+    "METRICS",
+    "ABOUT"
+])
 
-          <div class="preview-box" id="preview-box">
-            <img id="preview-img" src="" alt="Preview" />
-          </div>
 
-          <div class="conf-row">
-            <label>
-              Confidence threshold
-              <span id="conf-val">0.25</span>
-            </label>
-            <input type="range" id="conf-slider" min="0.05" max="0.95" step="0.05" value="0.25" />
-          </div>
+# ============================================================
+# DETECTION TAB
+# ============================================================
 
-          <button class="btn-scan" id="btn-scan" disabled onclick="runDetection()">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-              <circle cx="11" cy="11" r="8" />
-              <path d="M21 21l-4.35-4.35" />
-            </svg>
-            Scan Image
-          </button>
-          <button class="btn-clear" id="btn-clear" onclick="clearAll()">Clear</button>
-        </div>
+with detect_tab:
 
-        <div class="result-panel" id="result-panel">
-          <div class="result-toolbar">
-            <h3>Detection Result</h3>
-            <span class="status-pill idle" id="status-pill">Idle</span>
-          </div>
+    st.markdown(
+        '<div class="section-heading">Security Scanner</div>',
+        unsafe_allow_html=True
+    )
 
-          <div class="result-image-area" id="result-image-area">
-            <div class="result-placeholder" id="result-placeholder">
-              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2">
-                <rect x="3" y="3" width="18" height="18" rx="1" />
-                <circle cx="8.5" cy="8.5" r="1.5" />
-                <path d="M21 15l-5-5L5 21" />
-              </svg>
-              <p>Upload an image and click<br /><strong>Scan Image</strong> to detect threats</p>
-            </div>
-          </div>
+    st.markdown(
+        '<div class="section-description">'
+        'Upload an X-ray image to identify objects using the trained YOLO model.'
+        '</div>',
+        unsafe_allow_html=True
+    )
 
-          <div class="detections-list" id="detections-list" style="display:none;">
-            <h4 id="det-count-label">Detections</h4>
-            <div class="det-items" id="det-items"></div>
-            <div style="margin-top:12px;">
-              <a class="btn-download" id="btn-download" href="#" download="sixray_result.jpg">
-                Download Result
-              </a>
-            </div>
-          </div>
-        </div>
+    left, right = st.columns(
+        [0.85, 1.5],
+        gap="large"
+    )
 
-      </div>
+    # --------------------------------------------------------
+    # LEFT PANEL - UPLOAD AND SETTINGS
+    # --------------------------------------------------------
+
+    with left:
+
+        st.markdown(
+            '<div class="panel-heading">UPLOAD IMAGE</div>',
+            unsafe_allow_html=True
+        )
+
+        uploaded_file = st.file_uploader(
+            "Drop an X-ray image or browse",
+            type=["jpg", "jpeg", "png", "bmp", "webp"],
+            help="Supported formats: JPG, PNG, BMP and WEBP",
+            key="image_upload"
+        )
+
+        if uploaded_file is not None:
+
+            file_bytes = uploaded_file.getvalue()
+
+            current_hash = hashlib.md5(file_bytes).hexdigest()
+
+            if current_hash != st.session_state.uploaded_hash:
+
+                st.session_state.uploaded_hash = current_hash
+                st.session_state.detection_result = None
+
+            try:
+
+                image = Image.open(
+                    uploaded_file
+                ).convert("RGB")
+
+                original_rgb = np.array(image)
+
+                st.markdown("**Image Preview**")
+
+                st.image(
+                    original_rgb,
+                    use_container_width=True
+                )
+
+                st.caption(
+                    f"{image.width} × {image.height} pixels"
+                )
+
+            except Exception as error:
+
+                st.error(f"Invalid image: {error}")
+                original_rgb = None
+
+        else:
+            original_rgb = None
+            st.session_state.detection_result = None
+            st.session_state.uploaded_hash = None
+
+        st.divider()
+
+        st.markdown("**CONFIDENCE THRESHOLD**")
+
+        confidence = st.slider(
+            "Confidence",
+            min_value=0.05,
+            max_value=0.95,
+            value=DEFAULT_CONFIDENCE,
+            step=0.05,
+            label_visibility="collapsed"
+        )
+
+        st.caption(
+            f"Current threshold: {confidence:.2f}"
+        )
+
+        scan_button = st.button(
+            "⌕  SCAN IMAGE",
+            type="primary",
+            use_container_width=True,
+            disabled=uploaded_file is None or original_rgb is None
+        )
+
+        clear_button = st.button(
+            "CLEAR",
+            use_container_width=True
+        )
+
+        if clear_button:
+
+            st.session_state.detection_result = None
+            st.session_state.uploaded_hash = None
+
+            st.rerun()
+
+    # --------------------------------------------------------
+    # DETECTION PROCESSING
+    # --------------------------------------------------------
+
+    if scan_button and original_rgb is not None:
+
+        if not WEIGHTS.is_file():
+
+            st.error(
+                f"Model weights not found at: {WEIGHTS}"
+            )
+
+        else:
+
+            try:
+
+                with st.spinner(
+                    "Loading model and scanning image..."
+                ):
+
+                    model = load_model(str(WEIGHTS))
+
+                    # RGB to BGR
+                    frame = cv2.cvtColor(
+                        original_rgb,
+                        cv2.COLOR_RGB2BGR
+                    )
+
+                    # Grayscale preprocessing
+                    gray = cv2.cvtColor(
+                        frame,
+                        cv2.COLOR_BGR2GRAY
+                    )
+
+                    processed = cv2.cvtColor(
+                        gray,
+                        cv2.COLOR_GRAY2BGR
+                    )
+
+                    # YOLO inference
+                    results = model(
+                        processed,
+                        conf=confidence,
+                        verbose=False
+                    )
+
+                    result = results[0]
+
+                    # Annotated image
+                    annotated_bgr = result.plot()
+
+                    annotated_rgb = cv2.cvtColor(
+                        annotated_bgr,
+                        cv2.COLOR_BGR2RGB
+                    )
+
+                    # Extract detections
+                    detections = []
+
+                    if result.boxes is not None:
+
+                        for box in result.boxes:
+
+                            class_id = int(box.cls[0])
+
+                            score = float(box.conf[0])
+
+                            x1, y1, x2, y2 = map(
+                                int,
+                                box.xyxy[0].tolist()
+                            )
+
+                            detections.append({
+
+                                "Class": model.names[class_id],
+
+                                "Confidence": round(
+                                    score, 4
+                                ),
+
+                                "Bounding Box": [
+                                    x1, y1, x2, y2
+                                ]
+                            })
+
+                    st.session_state.detection_result = {
+
+                        "image": annotated_rgb,
+
+                        "detections": detections,
+
+                        "confidence": confidence
+
+                    }
+
+            except Exception as error:
+
+                st.error(
+                    f"Detection failed: {error}"
+                )
+
+    # --------------------------------------------------------
+    # RIGHT PANEL - RESULTS
+    # --------------------------------------------------------
+
+    with right:
+
+        st.markdown(
+            '<div class="panel-heading">DETECTION RESULT</div>',
+            unsafe_allow_html=True
+        )
+
+        detection_data = st.session_state.detection_result
+
+        if detection_data is None:
+
+            st.markdown(
+                """
+                <div style="
+                    background:#0a0a0a;
+                    min-height:400px;
+                    display:flex;
+                    flex-direction:column;
+                    justify-content:center;
+                    align-items:center;
+                    color:#aab4c8;
+                    text-align:center;
+                    padding:30px;
+                ">
+                    <div style="font-size:55px;">▧</div>
+                    <h3 style="color:white !important;">
+                        Awaiting Image Analysis
+                    </h3>
+                    <p>
+                        Upload an image and click<br>
+                        <b>SCAN IMAGE</b> to detect objects.
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
+            st.markdown(
+                '<span class="status status-idle">IDLE</span>',
+                unsafe_allow_html=True
+            )
+
+        else:
+
+            detections = detection_data["detections"]
+
+            annotated_rgb = detection_data["image"]
+
+            st.markdown(
+                '<span class="status status-done">'
+                'SCAN COMPLETED'
+                '</span>',
+                unsafe_allow_html=True
+            )
+
+            st.image(
+                annotated_rgb,
+                use_container_width=True
+            )
+
+            st.divider()
+
+            total = len(detections)
+
+            unique_classes = len(
+                set(d["Class"] for d in detections)
+            )
+
+            avg_conf = (
+                np.mean([
+                    d["Confidence"] for d in detections
+                ])
+                if detections else 0
+            )
+
+            st.markdown("**DETECTION SUMMARY**")
+
+            c1, c2, c3 = st.columns(3)
+
+            c1.metric(
+                "Total Detected",
+                total
+            )
+
+            c2.metric(
+                "Unique Classes",
+                unique_classes
+            )
+
+            c3.metric(
+                "Avg Confidence",
+                f"{avg_conf:.1%}"
+            )
+
+            st.divider()
+
+            st.markdown("**DETECTED OBJECTS**")
+
+            if detections:
+
+                chips = ""
+
+                for detection in detections:
+
+                    class_name = detection["Class"]
+
+                    css_class = class_name.lower()
+
+                    score = detection["Confidence"]
+
+                    chips += (
+                        f'<span class="det-chip {css_class}">'
+                        f'{class_name} '
+                        f'<small>{score:.0%}</small>'
+                        f'</span>'
+                    )
+
+                st.markdown(
+                    chips,
+                    unsafe_allow_html=True
+                )
+
+                st.dataframe(
+                    pd.DataFrame(detections),
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+                csv_data = pd.DataFrame(
+                    detections
+                ).to_csv(index=False).encode("utf-8")
+
+                st.download_button(
+                    "DOWNLOAD DETECTION REPORT",
+                    data=csv_data,
+                    file_name="sixray_detection_report.csv",
+                    mime="text/csv",
+                    use_container_width=True
+                )
+
+            else:
+
+                st.info(
+                    "No objects detected above the selected confidence threshold."
+                )
+
+            # Download annotated image
+            image_download = Image.fromarray(
+                annotated_rgb
+            )
+
+            import io
+
+            image_buffer = io.BytesIO()
+
+            image_download.save(
+                image_buffer,
+                format="JPEG"
+            )
+
+            st.download_button(
+                "DOWNLOAD ANNOTATED IMAGE",
+                data=image_buffer.getvalue(),
+                file_name="sixray_result.jpg",
+                mime="image/jpeg",
+                use_container_width=True
+            )
+
+
+# ============================================================
+# METRICS TAB
+# ============================================================
+
+with metrics_tab:
+
+    st.markdown(
+        '<div class="section-heading">Model Performance</div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown(
+        '<div class="section-description">'
+        'Training performance and evaluation metrics from the YOLO training run.'
+        '</div>',
+        unsafe_allow_html=True
+    )
+
+    if not RESULTS_CSV.is_file():
+
+        st.warning(
+            "Training results.csv was not found."
+        )
+
+    else:
+
+        try:
+
+            df = pd.read_csv(
+                RESULTS_CSV
+            )
+
+            df.columns = df.columns.str.strip()
+
+            metrics = [
+                ("metrics/mAP50(B)", "mAP50"),
+                ("metrics/mAP50-95(B)", "mAP50-95"),
+                ("metrics/precision(B)", "Precision"),
+                ("metrics/recall(B)", "Recall")
+            ]
+
+            available = [
+                (column, label)
+                for column, label in metrics
+                if column in df.columns
+            ]
+
+            if df.empty:
+
+                st.warning(
+                    "Training metrics file is empty."
+                )
+
+            elif available:
+
+                # ------------------------------------------------
+                # METRIC CARDS
+                # ------------------------------------------------
+
+                st.markdown("**MODEL EVALUATION**")
+
+                metric_values = {}
+
+                for column, label in available:
+
+                    values = pd.to_numeric(
+                        df[column],
+                        errors="coerce"
+                    ).dropna()
+
+                    if not values.empty:
+
+                        if label in ["mAP50", "mAP50-95"]:
+                            metric_values[label] = values.max()
+                        else:
+                            metric_values[label] = values.iloc[-1]
+
+                cards = st.columns(4)
+
+                card_names = [
+                    "mAP50",
+                    "mAP50-95",
+                    "Precision",
+                    "Recall"
+                ]
+
+                card_descriptions = [
+                    "Best mAP @ IoU 0.5",
+                    "Best COCO-style mAP",
+                    "Final precision",
+                    "Final recall"
+                ]
+
+                for i, name in enumerate(card_names):
+
+                    value = metric_values.get(name)
+
+                    with cards[i]:
+
+                        if value is not None:
+
+                            st.metric(
+                                name,
+                                f"{value:.2%}"
+                            )
+
+                        else:
+
+                            st.metric(
+                                name,
+                                "N/A"
+                            )
+
+                        st.caption(
+                            card_descriptions[i]
+                        )
+
+                st.divider()
+
+                # ------------------------------------------------
+                # CHART DATA
+                # ------------------------------------------------
+
+                st.markdown("**TRAINING PERFORMANCE GRAPHS**")
+
+                chart_col1, chart_col2 = st.columns(2)
+
+                if "metrics/mAP50(B)" in df.columns:
+
+                    with chart_col1:
+
+                        st.markdown("**mAP50 OVER EPOCHS**")
+
+                        map_df = pd.DataFrame({
+
+                            "mAP50": pd.to_numeric(
+                                df["metrics/mAP50(B)"],
+                                errors="coerce"
+                            ).values,
+
+                            "mAP50-95": pd.to_numeric(
+                                df["metrics/mAP50-95(B)"],
+                                errors="coerce"
+                            ).values
+                            if "metrics/mAP50-95(B)" in df.columns
+                            else np.nan
+
+                        })
+
+                        map_df.index = range(
+                            1, len(map_df) + 1
+                        )
+
+                        st.line_chart(
+                            map_df,
+                            color=["#1d4ed8", "#0a0a0a"]
+                        )
+
+                if "val/box_loss" in df.columns:
+
+                    with chart_col2:
+
+                        st.markdown("**BOX LOSS OVER EPOCHS**")
+
+                        loss_df = pd.DataFrame({
+
+                            "Validation Loss": pd.to_numeric(
+                                df["val/box_loss"],
+                                errors="coerce"
+                            ).values
+
+                        })
+
+                        loss_df.index = range(
+                            1, len(loss_df) + 1
+                        )
+
+                        st.line_chart(
+                            loss_df,
+                            color=["#1d4ed8"]
+                        )
+
+                # ------------------------------------------------
+                # PRECISION AND RECALL
+                # ------------------------------------------------
+
+                chart_col3, chart_col4 = st.columns(2)
+
+                if (
+                    "metrics/precision(B)" in df.columns
+                    and "metrics/recall(B)" in df.columns
+                ):
+
+                    with chart_col3:
+
+                        st.markdown("**PRECISION & RECALL**")
+
+                        pr_df = pd.DataFrame({
+
+                            "Precision": pd.to_numeric(
+                                df["metrics/precision(B)"],
+                                errors="coerce"
+                            ).values,
+
+                            "Recall": pd.to_numeric(
+                                df["metrics/recall(B)"],
+                                errors="coerce"
+                            ).values
+
+                        })
+
+                        pr_df.index = range(
+                            1, len(pr_df) + 1
+                        )
+
+                        st.line_chart(
+                            pr_df,
+                            color=["#1d4ed8", "#0a0a0a"]
+                        )
+
+                # ------------------------------------------------
+                # TRAINING VS VALIDATION LOSS
+                # ------------------------------------------------
+
+                if (
+                    "train/box_loss" in df.columns
+                    and "val/box_loss" in df.columns
+                ):
+
+                    with chart_col4:
+
+                        st.markdown("**TRAINING VS VALIDATION LOSS**")
+
+                        tv_df = pd.DataFrame({
+
+                            "Training Loss": pd.to_numeric(
+                                df["train/box_loss"],
+                                errors="coerce"
+                            ).values,
+
+                            "Validation Loss": pd.to_numeric(
+                                df["val/box_loss"],
+                                errors="coerce"
+                            ).values
+
+                        })
+
+                        tv_df.index = range(
+                            1, len(tv_df) + 1
+                        )
+
+                        st.line_chart(
+                            tv_df,
+                            color=["#1d4ed8", "#0a0a0a"]
+                        )
+
+                st.divider()
+
+                st.markdown("**COMPLETE TRAINING DATA**")
+
+                st.dataframe(
+                    df,
+                    use_container_width=True,
+                    hide_index=True
+                )
+
+            else:
+
+                st.warning(
+                    "Required evaluation columns were not found in results.csv."
+                )
+
+        except Exception as error:
+
+            st.error(
+                f"Could not read training metrics: {error}"
+            )
+
+
+# ============================================================
+# ABOUT TAB
+# ============================================================
+
+with about_tab:
+
+    st.markdown(
+        '<div class="section-heading">About SECURE CAM</div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown(
+        '<div class="section-description">'
+        'SIXRAY V3 - AI-powered security object detection system.'
+        '</div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown("""
+    <div class="panel">
+        <h3>System Overview</h3>
+        <p>
+            SECURE CAM is an AI-powered security monitoring system
+            using computer vision and a trained YOLO object detection model.
+        </p>
+        <br>
+        <h3>Technologies</h3>
+        <p>
+            Python · Streamlit · OpenCV · NumPy · Pandas · Ultralytics YOLO
+        </p>
+        <br>
+        <h3>Capabilities</h3>
+        <p>
+            • Image-based object detection<br>
+            • Confidence threshold adjustment<br>
+            • Bounding box visualization<br>
+            • Detection report generation<br>
+            • Model training performance visualization
+        </p>
     </div>
+    """, unsafe_allow_html=True)
 
-    <div id="tab-metrics" class="tab-panel">
-      <div id="metrics-loading" class="metrics-loading">
-        <div class="spinner" style="margin:0 auto 16px;"></div>
-        <p>Loading training metrics…</p>
-      </div>
 
-      <div id="metrics-content" style="display:none;">
-        <div class="metrics-top">
-          <div class="stat-card highlight">
-            <div class="label">Best mAP50</div>
-            <div class="value" id="m-map50">—</div>
-            <div class="sub">Mean Avg Precision @IoU 0.5</div>
-          </div>
-          <div class="stat-card">
-            <div class="label">Best mAP50-95</div>
-            <div class="value" id="m-map5095">—</div>
-            <div class="sub">COCO-style metric</div>
-          </div>
-          <div class="stat-card">
-            <div class="label">Final Precision</div>
-            <div class="value" id="m-prec">—</div>
-            <div class="sub">True pos / Total predictions</div>
-          </div>
-          <div class="stat-card">
-            <div class="label">Final Recall</div>
-            <div class="value" id="m-rec">—</div>
-            <div class="sub">True pos / Ground truths</div>
-          </div>
-        </div>
+# ============================================================
+# FOOTER
+# ============================================================
 
-        <div class="charts-grid">
-          <div class="chart-card">
-            <h3>mAP Over Epochs</h3>
-            <canvas id="chart-map"></canvas>
-          </div>
-          <div class="chart-card">
-            <h3>Box Loss Over Epochs</h3>
-            <canvas id="chart-loss"></canvas>
-          </div>
-          <div class="chart-card">
-            <h3>Precision &amp; Recall</h3>
-            <canvas id="chart-pr"></canvas>
-          </div>
-          <div class="chart-card">
-            <h3>Training vs Validation Loss</h3>
-            <canvas id="chart-tvloss"></canvas>
-          </div>
-        </div>
-      </div>
-    </div>
-
-  </main>
-
-  <footer>
-    SixRay v3 · YOLOv11 · Dataset: <a href="https://universe.roboflow.com/khanhs/sixray-yg9ii/dataset/3" target="_blank"
-      rel="noopener">SixRay on Roboflow</a> · CC BY 4.0
-  </footer>
-
-  <script>
-    // ─── Tab switching ───────────────────────────────────
-    function switchTab(name, btn) {
-      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-      document.querySelectorAll('nav button').forEach(b => b.classList.remove('active'));
-      document.getElementById('tab-' + name).classList.add('active');
-      btn.classList.add('active');
-      if (name === 'metrics' && !metricsLoaded) loadMetrics();
-    }
-
-    // ─── File upload / drag-drop ─────────────────────────
-    const fileInput = document.getElementById('file-input');
-    const uploadZone = document.getElementById('upload-zone');
-    let selectedFile = null;
-
-    fileInput.addEventListener('change', e => {
-      if (e.target.files[0]) handleFile(e.target.files[0]);
-    });
-
-    uploadZone.addEventListener('dragover', e => { e.preventDefault(); uploadZone.classList.add('dragover'); });
-    uploadZone.addEventListener('dragleave', () => uploadZone.classList.remove('dragover'));
-    uploadZone.addEventListener('drop', e => {
-      e.preventDefault();
-      uploadZone.classList.remove('dragover');
-      const f = e.dataTransfer.files[0];
-      if (f && f.type.startsWith('image/')) handleFile(f);
-    });
-
-    function handleFile(file) {
-      selectedFile = file;
-      const reader = new FileReader();
-      reader.onload = ev => {
-        document.getElementById('preview-img').src = ev.target.result;
-        document.getElementById('preview-box').classList.add('show');
-      };
-      reader.readAsDataURL(file);
-      document.getElementById('btn-scan').disabled = false;
-      resetResult();
-    }
-
-    // ─── Confidence slider ────────────────────────────────
-    const slider = document.getElementById('conf-slider');
-    const confVal = document.getElementById('conf-val');
-    slider.addEventListener('input', () => { confVal.textContent = parseFloat(slider.value).toFixed(2); });
-
-    // ─── Detection ────────────────────────────────────────
-    const CLASS_COLORS = {
-      gun: 'gun', knife: 'knife', pliers: 'pliers', scissors: 'scissors', wrench: 'wrench'
-    };
-
-    function setStatus(state, text) {
-      const pill = document.getElementById('status-pill');
-      pill.className = 'status-pill ' + state;
-      pill.textContent = text;
-    }
-
-    function resetResult() {
-      const area = document.getElementById('result-image-area');
-      area.innerHTML = `
-    <div class="result-placeholder" id="result-placeholder">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" style="width:64px;height:64px;opacity:.5;margin-bottom:12px">
-        <rect x="3" y="3" width="18" height="18" rx="1"/>
-        <circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/>
-      </svg>
-      <p>Upload an image and click<br/><strong>Scan Image</strong> to detect threats</p>
-    </div>`;
-      document.getElementById('detections-list').style.display = 'none';
-      setStatus('idle', 'Idle');
-    }
-
-    function clearAll() {
-      selectedFile = null;
-      fileInput.value = '';
-      document.getElementById('preview-box').classList.remove('show');
-      document.getElementById('preview-img').src = '';
-      document.getElementById('btn-scan').disabled = true;
-      resetResult();
-    }
-
-    async function runDetection() {
-      if (!selectedFile) return;
-
-      const btn = document.getElementById('btn-scan');
-      const area = document.getElementById('result-image-area');
-
-      btn.disabled = true;
-      setStatus('running', 'Scanning…');
-
-      // Show spinner
-      area.innerHTML = `<div class="spinner"></div>`;
-
-      const form = new FormData();
-      form.append('file', selectedFile);
-
-      // Pass confidence via query param (we'll read it server-side later,
-      // or apply it client-side — here we read server default but override below)
-      const conf = parseFloat(slider.value).toFixed(2);
-
-      try {
-        const res = await fetch(`/api/detect?conf=${conf}`, { method: 'POST', body: form });
-        if (!res.ok) {
-          const err = await res.json().catch(() => ({ detail: res.statusText }));
-          throw new Error(err.detail || 'Server error');
-        }
-        const data = await res.json();
-
-        // Show annotated image
-        const imgSrc = 'data:image/jpeg;base64,' + data.annotated_image;
-        area.innerHTML = `<img src="${imgSrc}" alt="Detection result" id="result-img" />`;
-
-        // Set download link
-        const dl = document.getElementById('btn-download');
-        dl.href = imgSrc;
-
-        // Show detections
-        showDetections(data.detections, data.total_detected);
-        setStatus('done', `${data.total_detected} found`);
-
-      } catch (err) {
-        area.innerHTML = `<div class="result-placeholder">
-      <p style="color:#ff8a8a">${err.message}</p>
-      <p style="font-size:.82rem;margin-top:8px;color:#aab4c8">Is the FastAPI server running?</p>
-    </div>`;
-        setStatus('error', 'Error');
-      } finally {
-        btn.disabled = false;
-      }
-    }
-
-    function showDetections(detections, total) {
-      const list = document.getElementById('detections-list');
-      const items = document.getElementById('det-items');
-      const label = document.getElementById('det-count-label');
-
-      list.style.display = 'block';
-      label.textContent = total > 0
-        ? `${total} detection${total !== 1 ? 's' : ''} found`
-        : 'No threats detected';
-
-      items.innerHTML = '';
-
-      if (total === 0) {
-        items.innerHTML = `<span class="no-detections">No prohibited items detected</span>`;
-        return;
-      }
-
-      detections.forEach(d => {
-        const cls = d.class.toLowerCase();
-        const chip = document.createElement('span');
-        chip.className = `det-chip ${CLASS_COLORS[cls] || ''}`;
-        chip.innerHTML = `${d.class} <span class="det-conf">${(d.confidence * 100).toFixed(0)}%</span>`;
-        items.appendChild(chip);
-      });
-    }
-
-    // ─── Metrics ─────────────────────────────────────────
-    let metricsLoaded = false;
-    let charts = {};
-
-    const CHART_DEFAULTS = {
-      responsive: true,
-      animation: { duration: 800, easing: 'easeInOutQuart' },
-      plugins: { legend: { labels: { color: '#0a0a0a', font: { family: 'Inter', size: 11 } } } },
-      scales: {
-        x: { ticks: { color: '#55627a' }, grid: { color: 'rgba(85,98,122,.15)' } },
-        y: { ticks: { color: '#55627a' }, grid: { color: 'rgba(85,98,122,.15)' } },
-      }
-    };
-
-    function pct(v) { return (v * 100).toFixed(1) + '%'; }
-
-    async function loadMetrics() {
-      try {
-        const res = await fetch('/api/metrics');
-        if (!res.ok) throw new Error('metrics not available');
-        const data = await res.json();
-
-        document.getElementById('metrics-loading').style.display = 'none';
-        document.getElementById('metrics-content').style.display = 'block';
-
-        document.getElementById('m-map50').textContent = pct(data.best_map50);
-        document.getElementById('m-map5095').textContent = pct(data.best_map5095);
-        document.getElementById('m-prec').textContent = pct(data.final_precision);
-        document.getElementById('m-rec').textContent = pct(data.final_recall);
-
-        const epochs = data.epochs.map(e => e.epoch);
-
-        buildChart('chart-map', 'line', {
-          labels: epochs,
-          datasets: [
-            { label: 'mAP50', data: data.epochs.map(e => +(e.map50 * 100).toFixed(2)), borderColor: '#1d4ed8', backgroundColor: 'rgba(29,78,216,.10)', fill: true, tension: .3, pointRadius: 2 },
-            { label: 'mAP50-95', data: data.epochs.map(e => +(e.map50_95 * 100).toFixed(2)), borderColor: '#0a0a0a', backgroundColor: 'rgba(10,10,10,.06)', fill: true, tension: .3, pointRadius: 2 },
-          ]
-        }, { ...CHART_DEFAULTS, scales: { ...CHART_DEFAULTS.scales, y: { ...CHART_DEFAULTS.scales.y, title: { display: true, text: '%', color: '#55627a' } } } });
-
-        buildChart('chart-loss', 'line', {
-          labels: epochs,
-          datasets: [
-            { label: 'Box Loss', data: data.epochs.map(e => +e.val_box_loss.toFixed(4)), borderColor: '#1d4ed8', backgroundColor: 'rgba(29,78,216,.10)', fill: true, tension: .3, pointRadius: 2 },
-          ]
-        }, CHART_DEFAULTS);
-
-        buildChart('chart-pr', 'line', {
-          labels: epochs,
-          datasets: [
-            { label: 'Precision', data: data.epochs.map(e => +(e.precision * 100).toFixed(2)), borderColor: '#1d4ed8', backgroundColor: 'rgba(29,78,216,.08)', fill: false, tension: .3, pointRadius: 2 },
-            { label: 'Recall', data: data.epochs.map(e => +(e.recall * 100).toFixed(2)), borderColor: '#0a0a0a', backgroundColor: 'rgba(10,10,10,.06)', fill: false, tension: .3, pointRadius: 2 },
-          ]
-        }, { ...CHART_DEFAULTS, scales: { ...CHART_DEFAULTS.scales, y: { ...CHART_DEFAULTS.scales.y, title: { display: true, text: '%', color: '#55627a' } } } });
-
-        buildChart('chart-tvloss', 'line', {
-          labels: epochs,
-          datasets: [
-            { label: 'Train Loss', data: data.epochs.map(e => +e.train_box_loss.toFixed(4)), borderColor: '#1d4ed8', fill: false, tension: .3, pointRadius: 2 },
-            { label: 'Val Loss', data: data.epochs.map(e => +e.val_box_loss.toFixed(4)), borderColor: '#0a0a0a', fill: false, tension: .3, pointRadius: 2 },
-          ]
-        }, CHART_DEFAULTS);
-
-        metricsLoaded = true;
-      } catch (err) {
-        document.getElementById('metrics-loading').innerHTML =
-          `<p style="color:var(--red)">Could not load metrics.<br/><span style="color:var(--muted);font-size:.82rem">Is the server running and is results.csv present?</span></p>`;
-      }
-    }
-
-    function buildChart(id, type, data, options) {
-      if (charts[id]) charts[id].destroy();
-      charts[id] = new Chart(document.getElementById(id), { type, data, options });
-    }
-  </script>
-
-</body>
-
-</html>
+st.markdown("""
+<div class="footer">
+    <b>SECURE CAM</b> · SIXRAY V3 · AI-POWERED SECURITY MONITORING
+    <br><br>
+    Powered by YOLO and Computer Vision
+</div>
+""", unsafe_allow_html=True)
