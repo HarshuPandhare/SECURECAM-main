@@ -3,6 +3,7 @@ import streamlit as st
 import cv2
 import numpy as np
 import pandas as pd
+import hashlib
 
 from pathlib import Path
 from PIL import Image
@@ -14,77 +15,315 @@ from ultralytics import YOLO
 # ============================================================
 
 st.set_page_config(
-    page_title="SIXRAY | SecureCam",
+    page_title="SECURE CAM | SixRay",
     page_icon="🛡️",
     layout="wide",
-    initial_sidebar_state="expanded"
+    initial_sidebar_state="collapsed"
 )
 
 PROJECT_DIR = Path(__file__).resolve().parent
 
 WEIGHTS = (
-    PROJECT_DIR
-    / "runs"
-    / "detect"
-    / "sixray_model"
-    / "weights"
-    / "best.pt"
+    PROJECT_DIR / "runs" / "detect" /
+    "sixray_model" / "weights" / "best.pt"
 )
 
 RESULTS_CSV = (
-    PROJECT_DIR
-    / "runs"
-    / "detect"
-    / "sixray_model"
-    / "results.csv"
+    PROJECT_DIR / "runs" / "detect" /
+    "sixray_model" / "results.csv"
 )
 
 DEFAULT_CONFIDENCE = 0.25
 
 
 # ============================================================
-# CUSTOM STYLING
+# LIGHT UI THEME - BASED ON YOUR HTML DESIGN
 # ============================================================
 
 st.markdown("""
 <style>
-    .main {
-        background-color: #0e1117;
-    }
 
+/* Global */
+:root {
+    --bg: #f3f6fb;
+    --white: #ffffff;
+    --bg-light: #eaf0fa;
+    --border: #c9d3e3;
+    --blue: #1d4ed8;
+    --text: #0a0a0a;
+    --muted: #55627a;
+}
+
+.stApp {
+    background: #f3f6fb;
+    color: #0a0a0a;
+    font-family: Inter, sans-serif;
+}
+
+.block-container {
+    max-width: 1400px;
+    padding-top: 1.2rem;
+    padding-bottom: 2rem;
+}
+
+/* Hide Streamlit default decoration */
+#MainMenu {
+    visibility: hidden;
+}
+
+footer {
+    visibility: hidden;
+}
+
+header[data-testid="stHeader"] {
+    background: transparent;
+}
+
+/* Header */
+.top-header {
+    background: #0a0a0a;
+    border-bottom: 3px solid #1d4ed8;
+    padding: 17px 25px;
+    margin-bottom: 28px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.brand {
+    color: #ffffff;
+    font-size: 23px;
+    font-weight: 800;
+    letter-spacing: 1px;
+}
+
+.brand-badge {
+    background: #1d4ed8;
+    color: white;
+    font-size: 10px;
+    padding: 5px 10px;
+    margin-left: 10px;
+    letter-spacing: 1px;
+}
+
+/* Headings */
+.section-heading {
+    color: #0a0a0a;
+    font-size: 21px;
+    font-weight: 750;
+    margin-bottom: 5px;
+}
+
+.section-description {
+    color: #55627a;
+    font-size: 13px;
+    margin-bottom: 20px;
+}
+
+h1, h2, h3 {
+    color: #0a0a0a !important;
+}
+
+/* Panels */
+.panel {
+    background: #ffffff;
+    border: 1px solid #c9d3e3;
+    padding: 20px;
+    margin-bottom: 18px;
+}
+
+.panel-heading {
+    font-size: 15px;
+    font-weight: 750;
+    margin-bottom: 14px;
+    color: #0a0a0a;
+}
+
+/* Upload area */
+div[data-testid="stFileUploader"] {
+    background: #ffffff;
+    border: 2px dashed #c9d3e3;
+    padding: 15px;
+}
+
+div[data-testid="stFileUploader"]:hover {
+    border-color: #1d4ed8;
+}
+
+/* Buttons */
+.stButton > button {
+    border-radius: 2px !important;
+    font-weight: 700 !important;
+    min-height: 43px;
+    transition: 0.2s;
+}
+
+.stButton > button[kind="primary"] {
+    background: #1d4ed8 !important;
+    border: 1px solid #1d4ed8 !important;
+    color: #ffffff !important;
+}
+
+.stButton > button[kind="primary"]:hover {
+    background: #0a0a0a !important;
+    border-color: #0a0a0a !important;
+}
+
+.stButton > button[kind="secondary"] {
+    background: #ffffff !important;
+    color: #0a0a0a !important;
+    border: 1px solid #0a0a0a !important;
+}
+
+/* Slider */
+.stSlider [data-baseweb="slider"] div {
+    background-color: #1d4ed8;
+}
+
+/* Metric cards */
+div[data-testid="stMetric"] {
+    background: #ffffff;
+    border: 1px solid #c9d3e3;
+    border-top: 3px solid #1d4ed8;
+    border-radius: 3px;
+    padding: 19px;
+}
+
+div[data-testid="stMetricLabel"] {
+    color: #55627a !important;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+div[data-testid="stMetricValue"] {
+    color: #1d4ed8 !important;
+    font-weight: 800;
+}
+
+/* Images */
+div[data-testid="stImage"] img {
+    border: 1px solid #c9d3e3;
+}
+
+/* Tables */
+div[data-testid="stDataFrame"] {
+    border: 1px solid #c9d3e3;
+}
+
+/* Tabs */
+button[data-baseweb="tab"] {
+    font-weight: 700;
+    color: #55627a;
+}
+
+button[data-baseweb="tab"][aria-selected="true"] {
+    color: #1d4ed8 !important;
+}
+
+div[data-baseweb="tab-highlight"] {
+    background-color: #1d4ed8 !important;
+}
+
+/* Status */
+.status {
+    display: inline-block;
+    padding: 6px 13px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    border: 1px solid;
+}
+
+.status-idle {
+    background: white;
+    color: #55627a;
+    border-color: #c9d3e3;
+}
+
+.status-running {
+    background: #e6eeff;
+    color: #1d4ed8;
+    border-color: #1d4ed8;
+}
+
+.status-done {
+    background: #1d4ed8;
+    color: white;
+    border-color: #1d4ed8;
+}
+
+.status-error {
+    background: white;
+    color: #b91c1c;
+    border-color: #b91c1c;
+}
+
+/* Detection chips */
+.det-chip {
+    display: inline-block;
+    padding: 7px 12px;
+    margin: 4px;
+    background: #e6eeff;
+    border: 1px solid #1d4ed8;
+    color: #1d4ed8;
+    font-size: 12px;
+    font-weight: 700;
+}
+
+.det-chip.gun {
+    background: #0a0a0a;
+    color: white;
+    border-color: #0a0a0a;
+}
+
+.det-chip.knife {
+    background: #1e3a8a;
+    color: white;
+    border-color: #1e3a8a;
+}
+
+.det-chip.pliers {
+    background: #1d4ed8;
+    color: white;
+}
+
+.det-chip.scissors {
+    background: #e6eeff;
+    color: #1d4ed8;
+}
+
+.det-chip.wrench {
+    background: white;
+    color: #0a0a0a;
+    border-color: #0a0a0a;
+}
+
+/* Footer */
+.footer {
+    text-align: center;
+    padding: 22px;
+    border-top: 1px solid #c9d3e3;
+    color: #55627a;
+    font-size: 12px;
+    margin-top: 35px;
+}
+
+/* Responsive */
+@media (max-width: 768px) {
     .block-container {
-        padding-top: 2rem;
+        padding-left: 12px;
+        padding-right: 12px;
     }
 
-    .main-title {
-        font-size: 38px;
-        font-weight: 800;
-        letter-spacing: 2px;
-        color: #ffffff;
+    .brand {
+        font-size: 19px;
     }
 
-    .subtitle {
-        color: #9ca3af;
-        font-size: 15px;
+    .panel {
+        padding: 13px;
     }
+}
 
-    .section-title {
-        font-size: 21px;
-        font-weight: 700;
-        color: #ffffff;
-    }
-
-    div[data-testid="stMetric"] {
-        background-color: #171b24;
-        padding: 15px;
-        border: 1px solid #303744;
-        border-radius: 8px;
-    }
-
-    div.stButton > button {
-        width: 100%;
-        font-weight: 600;
-    }
 </style>
 """, unsafe_allow_html=True)
 
@@ -98,205 +337,230 @@ def load_model(model_path):
 
     if not Path(model_path).is_file():
         raise FileNotFoundError(
-            f"YOLO weights not found: {model_path}"
+            f"Model weights not found: {model_path}"
         )
 
     return YOLO(model_path)
 
 
 # ============================================================
+# SESSION STATE
+# ============================================================
+
+if "detection_result" not in st.session_state:
+    st.session_state.detection_result = None
+
+if "uploaded_hash" not in st.session_state:
+    st.session_state.uploaded_hash = None
+
+
+# ============================================================
 # HEADER
 # ============================================================
 
-st.markdown(
-    '<div class="main-title">🛡️ SIXRAY</div>',
-    unsafe_allow_html=True
-)
-
-st.markdown(
-    '<div class="subtitle">'
-    'AI-POWERED SECURITY MONITORING AND OBJECT DETECTION SYSTEM'
-    '</div>',
-    unsafe_allow_html=True
-)
-
-st.divider()
+st.markdown("""
+<div class="top-header">
+    <div>
+        <span class="brand">🛡 SECURE CAM</span>
+        <span class="brand-badge">SIXRAY V3</span>
+    </div>
+</div>
+""", unsafe_allow_html=True)
 
 
 # ============================================================
-# SIDEBAR
+# NAVIGATION
 # ============================================================
 
-st.sidebar.title("SIXRAY CONTROL PANEL")
-
-st.sidebar.subheader("Detection Settings")
-
-confidence = st.sidebar.slider(
-    "Confidence Threshold",
-    min_value=0.05,
-    max_value=0.95,
-    value=DEFAULT_CONFIDENCE,
-    step=0.05
-)
-
-st.sidebar.divider()
-
-st.sidebar.subheader("Model Information")
-
-st.sidebar.write("Model: YOLO")
-st.sidebar.write("Task: Object Detection")
-st.sidebar.write("Inference: CPU / Available Hardware")
-
-if WEIGHTS.exists():
-    st.sidebar.success("Model weights available")
-else:
-    st.sidebar.error("Model weights not found")
-
-
-# ============================================================
-# MAIN TABS
-# ============================================================
-
-detection_tab, metrics_tab, about_tab = st.tabs([
-    "🔍 Image Detection",
-    "📊 Training Metrics",
-    "ℹ️ About"
+detect_tab, metrics_tab, about_tab = st.tabs([
+    "DETECT",
+    "METRICS",
+    "ABOUT"
 ])
 
 
 # ============================================================
-# IMAGE DETECTION
+# DETECTION TAB
 # ============================================================
 
-with detection_tab:
+with detect_tab:
 
     st.markdown(
-        '<div class="section-title">Security Image Analysis</div>',
+        '<div class="section-heading">Security Scanner</div>',
         unsafe_allow_html=True
     )
 
-    st.write(
-        "Upload an image to identify objects supported by "
-        "your trained YOLO detection model."
+    st.markdown(
+        '<div class="section-description">'
+        'Upload an X-ray image to identify objects using the trained YOLO model.'
+        '</div>',
+        unsafe_allow_html=True
     )
 
-    uploaded_file = st.file_uploader(
-        "Upload an image",
-        type=["jpg", "jpeg", "png", "bmp", "webp"],
-        help="Supported formats: JPG, JPEG, PNG, BMP and WEBP"
+    left, right = st.columns(
+        [0.85, 1.5],
+        gap="large"
     )
 
-    if uploaded_file is not None:
+    # --------------------------------------------------------
+    # LEFT PANEL - UPLOAD AND SETTINGS
+    # --------------------------------------------------------
 
-        try:
-            image = Image.open(uploaded_file).convert("RGB")
-            original_rgb = np.array(image)
+    with left:
 
-            st.subheader("Uploaded Image")
+        st.markdown(
+            '<div class="panel-heading">UPLOAD IMAGE</div>',
+            unsafe_allow_html=True
+        )
 
-            st.image(
-                original_rgb,
-                use_container_width=True
+        uploaded_file = st.file_uploader(
+            "Drop an X-ray image or browse",
+            type=["jpg", "jpeg", "png", "bmp", "webp"],
+            help="Supported formats: JPG, PNG, BMP and WEBP",
+            key="image_upload"
+        )
+
+        if uploaded_file is not None:
+
+            file_bytes = uploaded_file.getvalue()
+
+            current_hash = hashlib.md5(file_bytes).hexdigest()
+
+            if current_hash != st.session_state.uploaded_hash:
+
+                st.session_state.uploaded_hash = current_hash
+                st.session_state.detection_result = None
+
+            try:
+
+                image = Image.open(
+                    uploaded_file
+                ).convert("RGB")
+
+                original_rgb = np.array(image)
+
+                st.markdown("**Image Preview**")
+
+                st.image(
+                    original_rgb,
+                    use_container_width=True
+                )
+
+                st.caption(
+                    f"{image.width} × {image.height} pixels"
+                )
+
+            except Exception as error:
+
+                st.error(f"Invalid image: {error}")
+                original_rgb = None
+
+        else:
+            original_rgb = None
+            st.session_state.detection_result = None
+            st.session_state.uploaded_hash = None
+
+        st.divider()
+
+        st.markdown("**CONFIDENCE THRESHOLD**")
+
+        confidence = st.slider(
+            "Confidence",
+            min_value=0.05,
+            max_value=0.95,
+            value=DEFAULT_CONFIDENCE,
+            step=0.05,
+            label_visibility="collapsed"
+        )
+
+        st.caption(
+            f"Current threshold: {confidence:.2f}"
+        )
+
+        scan_button = st.button(
+            "⌕  SCAN IMAGE",
+            type="primary",
+            use_container_width=True,
+            disabled=uploaded_file is None or original_rgb is None
+        )
+
+        clear_button = st.button(
+            "CLEAR",
+            use_container_width=True
+        )
+
+        if clear_button:
+
+            st.session_state.detection_result = None
+            st.session_state.uploaded_hash = None
+
+            st.rerun()
+
+    # --------------------------------------------------------
+    # DETECTION PROCESSING
+    # --------------------------------------------------------
+
+    if scan_button and original_rgb is not None:
+
+        if not WEIGHTS.is_file():
+
+            st.error(
+                f"Model weights not found at: {WEIGHTS}"
             )
 
-            st.caption(
-                f"Image dimensions: "
-                f"{image.width} × {image.height}"
-            )
+        else:
 
-            run_detection = st.button(
-                "🚀 Run Security Detection",
-                type="primary",
-                use_container_width=True
-            )
+            try:
 
-            if run_detection:
+                with st.spinner(
+                    "Loading model and scanning image..."
+                ):
 
-                if not WEIGHTS.is_file():
-                    st.error(
-                        "YOLO model weights are missing. "
-                        "Please upload best.pt to the configured model path."
+                    model = load_model(str(WEIGHTS))
+
+                    # RGB to BGR
+                    frame = cv2.cvtColor(
+                        original_rgb,
+                        cv2.COLOR_RGB2BGR
                     )
-                    st.stop()
 
-                try:
-                    with st.spinner(
-                        "Loading model and analyzing image..."
-                    ):
+                    # Grayscale preprocessing
+                    gray = cv2.cvtColor(
+                        frame,
+                        cv2.COLOR_BGR2GRAY
+                    )
 
-                        # Load cached YOLO model
-                        model = load_model(str(WEIGHTS))
+                    processed = cv2.cvtColor(
+                        gray,
+                        cv2.COLOR_GRAY2BGR
+                    )
 
-                        # Convert RGB image to OpenCV BGR
-                        frame = cv2.cvtColor(
-                            original_rgb,
-                            cv2.COLOR_RGB2BGR
-                        )
+                    # YOLO inference
+                    results = model(
+                        processed,
+                        conf=confidence,
+                        verbose=False
+                    )
 
-                        # Grayscale preprocessing
-                        gray = cv2.cvtColor(
-                            frame,
-                            cv2.COLOR_BGR2GRAY
-                        )
+                    result = results[0]
 
-                        processed = cv2.cvtColor(
-                            gray,
-                            cv2.COLOR_GRAY2BGR
-                        )
+                    # Annotated image
+                    annotated_bgr = result.plot()
 
-                        # YOLO inference
-                        results = model(
-                            processed,
-                            conf=confidence,
-                            verbose=False
-                        )
+                    annotated_rgb = cv2.cvtColor(
+                        annotated_bgr,
+                        cv2.COLOR_BGR2RGB
+                    )
 
-                        result = results[0]
-
-                        # Annotated image
-                        annotated_bgr = result.plot()
-
-                        annotated_rgb = cv2.cvtColor(
-                            annotated_bgr,
-                            cv2.COLOR_BGR2RGB
-                        )
-
-                    # ------------------------------------------------
-                    # IMAGE COMPARISON
-                    # ------------------------------------------------
-
-                    st.divider()
-                    st.subheader("Detection Visualization")
-
-                    col1, col2 = st.columns(2)
-
-                    with col1:
-                        st.markdown("**Original Image**")
-                        st.image(
-                            original_rgb,
-                            use_container_width=True
-                        )
-
-                    with col2:
-                        st.markdown("**Detected Objects**")
-                        st.image(
-                            annotated_rgb,
-                            use_container_width=True
-                        )
-
-                    # ------------------------------------------------
-                    # DETECTION DETAILS
-                    # ------------------------------------------------
-
-                    boxes = result.boxes
-
+                    # Extract detections
                     detections = []
 
-                    if boxes is not None:
+                    if result.boxes is not None:
 
-                        for box in boxes:
+                        for box in result.boxes:
 
                             class_id = int(box.cls[0])
+
                             score = float(box.conf[0])
 
                             x1, y1, x2, y2 = map(
@@ -305,124 +569,238 @@ with detection_tab:
                             )
 
                             detections.append({
+
                                 "Class": model.names[class_id],
-                                "Confidence": round(score, 4),
-                                "Bounding Box": (
-                                    f"{x1}, {y1}, {x2}, {y2}"
-                                )
+
+                                "Confidence": round(
+                                    score, 4
+                                ),
+
+                                "Bounding Box": [
+                                    x1, y1, x2, y2
+                                ]
                             })
 
-                    total_objects = len(detections)
+                    st.session_state.detection_result = {
 
-                    unique_classes = len(
-                        set(
-                            item["Class"]
-                            for item in detections
-                        )
+                        "image": annotated_rgb,
+
+                        "detections": detections,
+
+                        "confidence": confidence
+
+                    }
+
+            except Exception as error:
+
+                st.error(
+                    f"Detection failed: {error}"
+                )
+
+    # --------------------------------------------------------
+    # RIGHT PANEL - RESULTS
+    # --------------------------------------------------------
+
+    with right:
+
+        st.markdown(
+            '<div class="panel-heading">DETECTION RESULT</div>',
+            unsafe_allow_html=True
+        )
+
+        detection_data = st.session_state.detection_result
+
+        if detection_data is None:
+
+            st.markdown(
+                """
+                <div style="
+                    background:#0a0a0a;
+                    min-height:400px;
+                    display:flex;
+                    flex-direction:column;
+                    justify-content:center;
+                    align-items:center;
+                    color:#aab4c8;
+                    text-align:center;
+                    padding:30px;
+                ">
+                    <div style="font-size:55px;">▧</div>
+                    <h3 style="color:white !important;">
+                        Awaiting Image Analysis
+                    </h3>
+                    <p>
+                        Upload an image and click<br>
+                        <b>SCAN IMAGE</b> to detect objects.
+                    </p>
+                </div>
+                """,
+                unsafe_allow_html=True
+            )
+
+            st.markdown(
+                '<span class="status status-idle">IDLE</span>',
+                unsafe_allow_html=True
+            )
+
+        else:
+
+            detections = detection_data["detections"]
+
+            annotated_rgb = detection_data["image"]
+
+            st.markdown(
+                '<span class="status status-done">'
+                'SCAN COMPLETED'
+                '</span>',
+                unsafe_allow_html=True
+            )
+
+            st.image(
+                annotated_rgb,
+                use_container_width=True
+            )
+
+            st.divider()
+
+            total = len(detections)
+
+            unique_classes = len(
+                set(d["Class"] for d in detections)
+            )
+
+            avg_conf = (
+                np.mean([
+                    d["Confidence"] for d in detections
+                ])
+                if detections else 0
+            )
+
+            st.markdown("**DETECTION SUMMARY**")
+
+            c1, c2, c3 = st.columns(3)
+
+            c1.metric(
+                "Total Detected",
+                total
+            )
+
+            c2.metric(
+                "Unique Classes",
+                unique_classes
+            )
+
+            c3.metric(
+                "Avg Confidence",
+                f"{avg_conf:.1%}"
+            )
+
+            st.divider()
+
+            st.markdown("**DETECTED OBJECTS**")
+
+            if detections:
+
+                chips = ""
+
+                for detection in detections:
+
+                    class_name = detection["Class"]
+
+                    css_class = class_name.lower()
+
+                    score = detection["Confidence"]
+
+                    chips += (
+                        f'<span class="det-chip {css_class}">'
+                        f'{class_name} '
+                        f'<small>{score:.0%}</small>'
+                        f'</span>'
                     )
 
-                    average_confidence = (
-                        np.mean([
-                            item["Confidence"]
-                            for item in detections
-                        ])
-                        if detections else 0
-                    )
+                st.markdown(
+                    chips,
+                    unsafe_allow_html=True
+                )
 
-                    # ------------------------------------------------
-                    # SUMMARY
-                    # ------------------------------------------------
+                st.dataframe(
+                    pd.DataFrame(detections),
+                    use_container_width=True,
+                    hide_index=True
+                )
 
-                    st.divider()
-                    st.subheader("Detection Summary")
+                csv_data = pd.DataFrame(
+                    detections
+                ).to_csv(index=False).encode("utf-8")
 
-                    m1, m2, m3 = st.columns(3)
+                st.download_button(
+                    "DOWNLOAD DETECTION REPORT",
+                    data=csv_data,
+                    file_name="sixray_detection_report.csv",
+                    mime="text/csv",
+                    use_container_width=True
+                )
 
-                    m1.metric(
-                        "Total Objects",
-                        total_objects
-                    )
+            else:
 
-                    m2.metric(
-                        "Unique Classes",
-                        unique_classes
-                    )
+                st.info(
+                    "No objects detected above the selected confidence threshold."
+                )
 
-                    m3.metric(
-                        "Average Confidence",
-                        f"{average_confidence:.2%}"
-                    )
+            # Download annotated image
+            image_download = Image.fromarray(
+                annotated_rgb
+            )
 
-                    # ------------------------------------------------
-                    # DETECTION TABLE
-                    # ------------------------------------------------
+            import io
 
-                    st.subheader("Detection Details")
+            image_buffer = io.BytesIO()
 
-                    if detections:
+            image_download.save(
+                image_buffer,
+                format="JPEG"
+            )
 
-                        detection_df = pd.DataFrame(
-                            detections
-                        )
-
-                        st.dataframe(
-                            detection_df,
-                            use_container_width=True,
-                            hide_index=True
-                        )
-
-                        # Download detection report
-                        csv_data = detection_df.to_csv(
-                            index=False
-                        ).encode("utf-8")
-
-                        st.download_button(
-                            "📥 Download Detection Report",
-                            data=csv_data,
-                            file_name="sixray_detection_report.csv",
-                            mime="text/csv"
-                        )
-
-                    else:
-
-                        st.info(
-                            "No objects detected above the "
-                            "selected confidence threshold."
-                        )
-
-                except Exception as error:
-
-                    st.error(
-                        f"Detection failed: {error}"
-                    )
-
-        except Exception as error:
-
-            st.error(
-                f"Unable to process uploaded image: {error}"
+            st.download_button(
+                "DOWNLOAD ANNOTATED IMAGE",
+                data=image_buffer.getvalue(),
+                file_name="sixray_result.jpg",
+                mime="image/jpeg",
+                use_container_width=True
             )
 
 
 # ============================================================
-# TRAINING METRICS
+# METRICS TAB
 # ============================================================
 
 with metrics_tab:
 
-    st.subheader("Model Training Performance")
+    st.markdown(
+        '<div class="section-heading">Model Performance</div>',
+        unsafe_allow_html=True
+    )
+
+    st.markdown(
+        '<div class="section-description">'
+        'Training performance and evaluation metrics from the YOLO training run.'
+        '</div>',
+        unsafe_allow_html=True
+    )
 
     if not RESULTS_CSV.is_file():
 
         st.warning(
-            "Training results.csv was not found. "
-            "Upload the training metrics file to display results."
+            "Training results.csv was not found."
         )
 
     else:
 
         try:
 
-            df = pd.read_csv(RESULTS_CSV)
+            df = pd.read_csv(
+                RESULTS_CSV
+            )
 
             df.columns = df.columns.str.strip()
 
@@ -439,16 +817,23 @@ with metrics_tab:
                 if column in df.columns
             ]
 
-            if not df.empty and available:
+            if df.empty:
 
-                st.markdown("### Performance Overview")
+                st.warning(
+                    "Training metrics file is empty."
+                )
 
-                cols = st.columns(len(available))
+            elif available:
 
-                for col, (column, label) in zip(
-                    cols,
-                    available
-                ):
+                # ------------------------------------------------
+                # METRIC CARDS
+                # ------------------------------------------------
+
+                st.markdown("**MODEL EVALUATION**")
+
+                metric_values = {}
+
+                for column, label in available:
 
                     values = pd.to_numeric(
                         df[column],
@@ -457,38 +842,193 @@ with metrics_tab:
 
                     if not values.empty:
 
-                        col.metric(
-                            label,
-                            f"{values.iloc[-1]:.4f}"
+                        if label in ["mAP50", "mAP50-95"]:
+                            metric_values[label] = values.max()
+                        else:
+                            metric_values[label] = values.iloc[-1]
+
+                cards = st.columns(4)
+
+                card_names = [
+                    "mAP50",
+                    "mAP50-95",
+                    "Precision",
+                    "Recall"
+                ]
+
+                card_descriptions = [
+                    "Best mAP @ IoU 0.5",
+                    "Best COCO-style mAP",
+                    "Final precision",
+                    "Final recall"
+                ]
+
+                for i, name in enumerate(card_names):
+
+                    value = metric_values.get(name)
+
+                    with cards[i]:
+
+                        if value is not None:
+
+                            st.metric(
+                                name,
+                                f"{value:.2%}"
+                            )
+
+                        else:
+
+                            st.metric(
+                                name,
+                                "N/A"
+                            )
+
+                        st.caption(
+                            card_descriptions[i]
                         )
 
                 st.divider()
 
-                st.markdown("### Training Performance Graphs")
+                # ------------------------------------------------
+                # CHART DATA
+                # ------------------------------------------------
 
-                for column, label in available:
+                st.markdown("**TRAINING PERFORMANCE GRAPHS**")
 
-                    values = pd.to_numeric(
-                        df[column],
-                        errors="coerce"
-                    )
+                chart_col1, chart_col2 = st.columns(2)
 
-                    chart_df = pd.DataFrame({
-                        "Epoch": range(1, len(values) + 1),
-                        label: values
-                    }).dropna()
+                if "metrics/mAP50(B)" in df.columns:
 
-                    if not chart_df.empty:
+                    with chart_col1:
 
-                        st.markdown(f"**{label}**")
+                        st.markdown("**mAP50 OVER EPOCHS**")
+
+                        map_df = pd.DataFrame({
+
+                            "mAP50": pd.to_numeric(
+                                df["metrics/mAP50(B)"],
+                                errors="coerce"
+                            ).values,
+
+                            "mAP50-95": pd.to_numeric(
+                                df["metrics/mAP50-95(B)"],
+                                errors="coerce"
+                            ).values
+                            if "metrics/mAP50-95(B)" in df.columns
+                            else np.nan
+
+                        })
+
+                        map_df.index = range(
+                            1, len(map_df) + 1
+                        )
 
                         st.line_chart(
-                            chart_df.set_index("Epoch")
+                            map_df,
+                            color=["#1d4ed8", "#0a0a0a"]
+                        )
+
+                if "val/box_loss" in df.columns:
+
+                    with chart_col2:
+
+                        st.markdown("**BOX LOSS OVER EPOCHS**")
+
+                        loss_df = pd.DataFrame({
+
+                            "Validation Loss": pd.to_numeric(
+                                df["val/box_loss"],
+                                errors="coerce"
+                            ).values
+
+                        })
+
+                        loss_df.index = range(
+                            1, len(loss_df) + 1
+                        )
+
+                        st.line_chart(
+                            loss_df,
+                            color=["#1d4ed8"]
+                        )
+
+                # ------------------------------------------------
+                # PRECISION AND RECALL
+                # ------------------------------------------------
+
+                chart_col3, chart_col4 = st.columns(2)
+
+                if (
+                    "metrics/precision(B)" in df.columns
+                    and "metrics/recall(B)" in df.columns
+                ):
+
+                    with chart_col3:
+
+                        st.markdown("**PRECISION & RECALL**")
+
+                        pr_df = pd.DataFrame({
+
+                            "Precision": pd.to_numeric(
+                                df["metrics/precision(B)"],
+                                errors="coerce"
+                            ).values,
+
+                            "Recall": pd.to_numeric(
+                                df["metrics/recall(B)"],
+                                errors="coerce"
+                            ).values
+
+                        })
+
+                        pr_df.index = range(
+                            1, len(pr_df) + 1
+                        )
+
+                        st.line_chart(
+                            pr_df,
+                            color=["#1d4ed8", "#0a0a0a"]
+                        )
+
+                # ------------------------------------------------
+                # TRAINING VS VALIDATION LOSS
+                # ------------------------------------------------
+
+                if (
+                    "train/box_loss" in df.columns
+                    and "val/box_loss" in df.columns
+                ):
+
+                    with chart_col4:
+
+                        st.markdown("**TRAINING VS VALIDATION LOSS**")
+
+                        tv_df = pd.DataFrame({
+
+                            "Training Loss": pd.to_numeric(
+                                df["train/box_loss"],
+                                errors="coerce"
+                            ).values,
+
+                            "Validation Loss": pd.to_numeric(
+                                df["val/box_loss"],
+                                errors="coerce"
+                            ).values
+
+                        })
+
+                        tv_df.index = range(
+                            1, len(tv_df) + 1
+                        )
+
+                        st.line_chart(
+                            tv_df,
+                            color=["#1d4ed8", "#0a0a0a"]
                         )
 
                 st.divider()
 
-                st.markdown("### Complete Training Data")
+                st.markdown("**COMPLETE TRAINING DATA**")
 
                 st.dataframe(
                     df,
@@ -499,56 +1039,67 @@ with metrics_tab:
             else:
 
                 st.warning(
-                    "No valid training metrics were found."
+                    "Required evaluation columns were not found in results.csv."
                 )
 
         except Exception as error:
 
             st.error(
-                f"Unable to read training metrics: {error}"
+                f"Could not read training metrics: {error}"
             )
 
 
 # ============================================================
-# ABOUT
+# ABOUT TAB
 # ============================================================
 
 with about_tab:
 
-    st.subheader("About SIXRAY")
-
-    st.write(
-        """
-        SIXRAY is an AI-powered security monitoring system
-        built using computer vision and YOLO-based object detection.
-
-        The application analyzes uploaded images and identifies
-        objects belonging to the classes learned by the trained model.
-        """
+    st.markdown(
+        '<div class="section-heading">About SECURE CAM</div>',
+        unsafe_allow_html=True
     )
 
-    st.markdown("### Technologies Used")
-
-    st.write(
-        """
-        - Python
-        - Streamlit
-        - OpenCV
-        - NumPy
-        - Pandas
-        - Ultralytics YOLO
-        """
+    st.markdown(
+        '<div class="section-description">'
+        'SIXRAY V3 - AI-powered security object detection system.'
+        '</div>',
+        unsafe_allow_html=True
     )
 
-    st.markdown("### Model Configuration")
+    st.markdown("""
+    <div class="panel">
+        <h3>System Overview</h3>
+        <p>
+            SECURE CAM is an AI-powered security monitoring system
+            using computer vision and a trained YOLO object detection model.
+        </p>
+        <br>
+        <h3>Technologies</h3>
+        <p>
+            Python · Streamlit · OpenCV · NumPy · Pandas · Ultralytics YOLO
+        </p>
+        <br>
+        <h3>Capabilities</h3>
+        <p>
+            • Image-based object detection<br>
+            • Confidence threshold adjustment<br>
+            • Bounding box visualization<br>
+            • Detection report generation<br>
+            • Model training performance visualization
+        </p>
+    </div>
+    """, unsafe_allow_html=True)
 
-    st.write("Model architecture: YOLO")
-    st.write("Confidence threshold: Adjustable")
-    st.write("Input: Uploaded images")
-    st.write("Output: Annotated images and detection reports")
 
-st.divider()
+# ============================================================
+# FOOTER
+# ============================================================
 
-st.caption(
-    "SIXRAY | AI-Powered Security Monitoring System"
-)
+st.markdown("""
+<div class="footer">
+    <b>SECURE CAM</b> · SIXRAY V3 · AI-POWERED SECURITY MONITORING
+    <br><br>
+    Powered by YOLO and Computer Vision
+</div>
+""", unsafe_allow_html=True)
