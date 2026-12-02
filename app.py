@@ -1,175 +1,203 @@
-"""
-SixRay v3 - FastAPI Web Server
-================================
-Serves the HTML frontend and exposes two API endpoints:
-  POST /api/detect  - Run YOLO detection on an uploaded image
-  GET  /api/metrics - Return training metrics from results.csv
-"""
 
-import base64
-import csv
-import io
-import json
-from pathlib import Path
-
+import streamlit as st
 import cv2
 import numpy as np
-from fastapi import FastAPI, File, HTTPException, UploadFile
-from fastapi.responses import JSONResponse
-from fastapi.staticfiles import StaticFiles
-from fastapi.middleware.cors import CORSMiddleware
+import pandas as pd
+from pathlib import Path
+from PIL import Image
 from ultralytics import YOLO
 
-# ── Paths ──────────────────────────────────────────────────────────────────
-PROJECT_DIR = Path(__file__).resolve().parent
-WEIGHTS     = PROJECT_DIR / "runs" / "detect" / "sixray_model" / "weights" / "best.pt"
-RESULTS_CSV = PROJECT_DIR / "runs" / "detect" / "sixray_model" / "results.csv"
-STATIC_DIR  = PROJECT_DIR / "static"
-
-CONFIDENCE  = 0.25
-BOX_COLOR   = (0, 255, 0)   # BGR green
-
-# ── Startup ────────────────────────────────────────────────────────────────
-app = FastAPI(title="SixRay v3 API", version="3.0.0")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
+# Configuration
+st.set_page_config(
+    page_title="SixRay - SecureCam",
+    page_icon="🛡️",
+    layout="wide"
 )
 
-# Load model once at startup
-if not WEIGHTS.exists():
-    raise RuntimeError(f"Model weights not found at {WEIGHTS}. Train the model first.")
+PROJECT_DIR = Path(__file__).resolve().parent
 
-print(f"Loading model from: {WEIGHTS}")
-model      = YOLO(str(WEIGHTS))
-CLASS_NAMES = model.names   # {0: 'Gun', 1: 'Knife', ...}
-print(f"Classes: {list(CLASS_NAMES.values())}")
+WEIGHTS = (
+    PROJECT_DIR / "runs" / "detect" /
+    "sixray_model" / "weights" / "best.pt"
+)
 
+RESULTS_CSV = (
+    PROJECT_DIR / "runs" / "detect" /
+    "sixray_model" / "results.csv"
+)
 
-# ── Helpers ────────────────────────────────────────────────────────────────
-def _encode_image(frame: np.ndarray) -> str:
-    """Encode a cv2 frame to base64 JPEG string."""
-    _, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
-    return base64.b64encode(buf).decode()
+CONFIDENCE = 0.25
 
+# Load YOLO model once
+@st.cache_resource
+def load_model():
+    if not WEIGHTS.exists():
+        raise FileNotFoundError(
+            f"Model not found: {WEIGHTS}"
+        )
+    return YOLO(str(WEIGHTS))
 
-def _draw_boxes(frame: np.ndarray, results) -> tuple[np.ndarray, list]:
-    """Draw bounding boxes on frame; return annotated frame and detections list."""
-    detections = []
-    font       = cv2.FONT_HERSHEY_SIMPLEX
+# Header
+st.title("🛡️ SIXRAY")
+st.subheader("AI-Powered Security Detection System")
 
-    for result in results:
-        if result.boxes is None:
-            continue
-        for box in result.boxes:
-            x1, y1, x2, y2 = map(int, box.xyxy[0])
-            cls_id = int(box.cls[0])
-            conf   = float(box.conf[0])
-            label  = f"{CLASS_NAMES[cls_id]} {conf:.0%}"
+st.write(
+    "Upload an image to detect weapons and other "
+    "objects supported by your trained YOLO model."
+)
 
-            cv2.rectangle(frame, (x1, y1), (x2, y2), BOX_COLOR, 2)
-            (tw, th), _ = cv2.getTextSize(label, font, 0.65, 2)
-            cv2.rectangle(frame, (x1, y1 - th - 8), (x1 + tw + 4, y1), BOX_COLOR, -1)
-            cv2.putText(frame, label, (x1 + 2, y1 - 4), font, 0.65, (0, 0, 0), 2)
+try:
+    model = load_model()
+except Exception as e:
+    st.error(f"Model loading failed: {e}")
+    st.stop()
 
-            detections.append({
-                "class": CLASS_NAMES[cls_id],
-                "confidence": round(conf, 4),
-                "bbox": [x1, y1, x2, y2],
-            })
+# Sidebar
+st.sidebar.header("Detection Settings")
 
-    return frame, detections
+confidence = st.sidebar.slider(
+    "Confidence Threshold",
+    0.05, 0.95, CONFIDENCE, 0.05
+)
 
+# Image upload
+uploaded_file = st.file_uploader(
+    "Upload Image",
+    type=["jpg", "jpeg", "png"]
+)
 
-# ── API Endpoints ──────────────────────────────────────────────────────────
+if uploaded_file:
+    image = Image.open(uploaded_file).convert("RGB")
+    frame = np.array(image)
 
-@app.post("/api/detect")
-async def detect(file: UploadFile = File(...), conf: float = 0.25):
-    """
-    Accept an image upload, run YOLO detection, return:
-      - annotated_image : base64-encoded JPEG
-      - detections      : list of {class, confidence, bbox}
-      - image_size      : {width, height}
-    """
-    if not file.content_type.startswith("image/"):
-        raise HTTPException(status_code=400, detail="File must be an image.")
+    col1, col2 = st.columns(2)
 
-    contents = await file.read()
-    arr   = np.frombuffer(contents, np.uint8)
-    frame = cv2.imdecode(arr, cv2.IMREAD_COLOR)
+    with col1:
+        st.subheader("Original Image")
+        st.image(frame, use_container_width=True)
 
-    if frame is None:
-        raise HTTPException(status_code=422, detail="Could not decode image.")
+    if st.button("Run Detection", type="primary"):
 
-    h, w = frame.shape[:2]
+        # Original application used grayscale preprocessing
+        gray = cv2.cvtColor(
+            frame, cv2.COLOR_RGB2GRAY
+        )
 
-    # Convert to grayscale then back (matches detect_image.py behaviour)
-    gray  = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    frame = cv2.cvtColor(gray, cv2.COLOR_GRAY2BGR)
+        processed = cv2.cvtColor(
+            gray, cv2.COLOR_GRAY2RGB
+        )
 
-    results        = model(frame, conf=conf, verbose=False)
-    frame, detects = _draw_boxes(frame, results)
+        with st.spinner("Running YOLO detection..."):
+            results = model(
+                processed,
+                conf=confidence,
+                verbose=False
+            )
 
-    return JSONResponse({
-        "annotated_image": _encode_image(frame),
-        "detections":      detects,
-        "image_size":      {"width": w, "height": h},
-        "total_detected":  len(detects),
-    })
+        detections = []
+        annotated = processed.copy()
 
-
-@app.get("/api/metrics")
-def get_metrics():
-    """
-    Parse results.csv from the training run and return epoch-level metrics.
-    """
-    if not RESULTS_CSV.exists():
-        raise HTTPException(status_code=404, detail="results.csv not found. Train the model first.")
-
-    rows = []
-    with open(RESULTS_CSV, newline="") as f:
-        reader = csv.DictReader(f)
-        for row in reader:
-            cleaned = {k.strip(): v.strip() for k, v in row.items()}
-            try:
-                rows.append({
-                    "epoch":        int(float(cleaned.get("epoch", 0))),
-                    "map50":        float(cleaned.get("metrics/mAP50(B)", 0)),
-                    "map50_95":     float(cleaned.get("metrics/mAP50-95(B)", 0)),
-                    "precision":    float(cleaned.get("metrics/precision(B)", 0)),
-                    "recall":       float(cleaned.get("metrics/recall(B)", 0)),
-                    "train_box_loss": float(cleaned.get("train/box_loss", 0)),
-                    "val_box_loss":   float(cleaned.get("val/box_loss", 0)),
-                })
-            except (ValueError, KeyError):
+        for result in results:
+            if result.boxes is None:
                 continue
 
-    return JSONResponse({
-        "epochs":       rows,
-        "best_map50":   max((r["map50"] for r in rows), default=0),
-        "best_map5095": max((r["map50_95"] for r in rows), default=0),
-        "final_precision": rows[-1]["precision"] if rows else 0,
-        "final_recall":    rows[-1]["recall"] if rows else 0,
-    })
+            for box in result.boxes:
+                x1, y1, x2, y2 = map(
+                    int, box.xyxy[0].tolist()
+                )
 
+                cls_id = int(box.cls[0])
+                conf = float(box.conf[0])
 
-@app.get("/api/classes")
-def get_classes():
-    return JSONResponse({"classes": list(CLASS_NAMES.values())})
+                label = model.names[cls_id]
 
+                cv2.rectangle(
+                    annotated,
+                    (x1, y1),
+                    (x2, y2),
+                    (0, 255, 0),
+                    2
+                )
 
-# ── Static Files (serve frontend) ──────────────────────────────────────────
-app.mount("/", StaticFiles(directory=str(STATIC_DIR), html=True), name="static")
+                cv2.putText(
+                    annotated,
+                    f"{label} {conf:.0%}",
+                    (x1, max(y1 - 10, 20)),
+                    cv2.FONT_HERSHEY_SIMPLEX,
+                    0.65,
+                    (0, 255, 0),
+                    2
+                )
 
+                detections.append({
+                    "Class": label,
+                    "Confidence": round(conf, 4),
+                    "Bounding Box": [x1, y1, x2, y2]
+                })
 
-if __name__ == "__main__":
-    import uvicorn
-    print("\n" + "=" * 50)
-    print("  SixRay v3 App Running Locally")
-    print("  Access web UI at: http://127.0.0.1:8000")
-    print("=" * 50 + "\n")
-    uvicorn.run(app, host="127.0.0.1", port=8000)
+        with col2:
+            st.subheader("Detection Results")
+            st.image(
+                annotated,
+                use_container_width=True
+            )
 
+        st.divider()
+
+        st.subheader("Detection Summary")
+
+        m1, m2 = st.columns(2)
+
+        m1.metric("Total Objects Detected", len(detections))
+        m2.metric(
+            "Unique Classes",
+            len(set(d["Class"] for d in detections))
+        )
+
+        if detections:
+            st.dataframe(
+                pd.DataFrame(detections),
+                use_container_width=True
+            )
+        else:
+            st.info("No objects detected.")
+
+# Training Metrics
+st.divider()
+st.header("Model Training Metrics")
+
+if RESULTS_CSV.exists():
+
+    df = pd.read_csv(RESULTS_CSV)
+    df.columns = df.columns.str.strip()
+
+    metrics = [
+        ("metrics/mAP50(B)", "mAP50"),
+        ("metrics/mAP50-95(B)", "mAP50-95"),
+        ("metrics/precision(B)", "Precision"),
+        ("metrics/recall(B)", "Recall")
+    ]
+
+    available = [
+        (column, label)
+        for column, label in metrics
+        if column in df.columns
+    ]
+
+    if available:
+        cols = st.columns(len(available))
+
+        for col, (column, label) in zip(cols, available):
+            col.metric(
+                label,
+                f"{df[column].iloc[-1]:.4f}"
+            )
+
+        for column, label in available:
+            st.line_chart(
+                df[column].reset_index(drop=True),
+                x_label="Epoch",
+                y_label=label
+            )
+else:
+    st.info("Training metrics file not found.")
